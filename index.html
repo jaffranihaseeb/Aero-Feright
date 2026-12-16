@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AeroFreight AMR Control — KHI-04 Autonomous Fleet &amp; Pathfinding</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar (260px fixed) -->
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand-header">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <rect x="2" y="2" width="24" height="24" rx="6" stroke="#00E5FF" stroke-width="1.6" fill="rgba(0,229,255,0.08)" />
+            <path d="M7 18L14 7L21 18H16.5L14 13.5L11.5 18H7Z" fill="#00E5FF" />
+            <circle cx="14" cy="20.5" r="1.8" fill="#10B981" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">AeroFreight</div>
+          <div class="brand-subtitle">AMR CONTROL v4.2</div>
+        </div>
+        <span class="live-badge" title="Telemetry stream online">LIVE</span>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">OPERATIONS</div>
+        <nav class="nav-list" id="navList">
+          <button class="nav-item active" data-view="floor-map" type="button">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="3" y="3" width="6" height="6" rx="1.2" />
+              <rect x="11" y="3" width="6" height="6" rx="1.2" />
+              <rect x="3" y="11" width="6" height="6" rx="1.2" />
+              <path d="M11 14h6M14 11v6" stroke-linecap="round" />
+            </svg>
+            <span>Live Floor Map</span>
+          </button>
+          <button class="nav-item" data-view="benchmark" type="button">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M4 15V9M10 15V5M16 15v-4" stroke-linecap="round" />
+              <path d="M2.5 17h15" stroke-linecap="round" />
+            </svg>
+            <span>Algorithm Benchmark</span>
+          </button>
+          <button class="nav-item" data-view="fleet" type="button">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="3" y="6" width="14" height="9" rx="2" />
+              <circle cx="6.5" cy="16" r="1.5" />
+              <circle cx="13.5" cy="16" r="1.5" />
+              <path d="M10 3v3M7 10h6" stroke-linecap="round" />
+            </svg>
+            <span>Fleet Scenarios</span>
+          </button>
+          <button class="nav-item" data-view="spec" type="button">
+            <svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <path d="M5 3.5h7l3.5 3.5V16.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" />
+              <path d="M12 3.5V7h3.5M7 10.5h6M7 13.5h4" stroke-linecap="round" />
+            </svg>
+            <span>AI Problem Spec</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">
+          <span>SCENARIO PRESETS</span>
+          <span class="mono-tag">4</span>
+        </div>
+        <div class="preset-list" id="presetList">
+          <!-- Populated dynamically from scenarios.js -->
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="unit-card">
+          <div class="unit-card-header">
+            <span class="status-dot pulse-green"></span>
+            <span class="unit-id">ACTIVE UNIT: AMR-07</span>
+          </div>
+          <div class="unit-meta">
+            <span>Payload: <strong id="sidebarPayload">AUTO-CRATE</strong></span>
+            <span>FW: <strong class="mono">ROS2-v9.4</strong></span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="main-column">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="selector-group">
+            <label class="control-caption" for="warehouseSelect">FACILITY</label>
+            <div class="select-wrap warehouse-wrap">
+              <span class="facility-pin" aria-hidden="true"></span>
+              <select id="warehouseSelect" class="ui-select warehouse-select" aria-label="Warehouse Selector">
+                <option value="KHI-04" selected>Fulfillment Center KHI-04</option>
+                <option value="KHI-04-COLD">Fulfillment Center KHI-04 (Cold Wing)</option>
+                <option value="DXB-02">Fulfillment Center DXB-02 (Standby)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="fleet-pills" aria-label="Live Fleet Status">
+            <div class="status-pill pill-online">
+              <span class="status-dot pulse-green"></span>
+              <span id="pillFleetOnline">—</span>
+            </div>
+            <div class="status-pill pill-battery">
+              <span class="pill-label">Avg Batt</span>
+              <strong class="mono" id="pillAvgBattery">—</strong>
+            </div>
+            <div class="status-pill pill-queue">
+              <span class="pill-label">Congestion</span>
+              <strong class="mono" id="pillCongestionCount">—</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="selector-group">
+            <label class="control-caption" for="algorithmSelect">PLANNER</label>
+            <div class="select-wrap">
+              <select id="algorithmSelect" class="ui-select" aria-label="Algorithm Selector">
+                <option value="bfs">BFS (Breadth-First Search)</option>
+                <option value="dfs">DFS (Depth-First Search)</option>
+                <option value="ucs">Uniform Cost Search</option>
+                <option value="astar" selected>A* Search (Manhattan)</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="runRouteBtn" class="btn btn-primary" type="button">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M4 2.8v10.4L13.2 8 4 2.8Z" />
+            </svg>
+            <span>Run Route</span>
+          </button>
+          <button id="compareAllBtn" class="btn btn-secondary" type="button">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="2" y="2" width="5" height="5" rx="1" />
+              <rect x="9" y="2" width="5" height="5" rx="1" />
+              <rect x="2" y="9" width="5" height="5" rx="1" />
+              <rect x="9" y="9" width="5" height="5" rx="1" />
+            </svg>
+            <span>Compare All 4</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- View 1: Live Floor Map (65% Center Canvas + 35% Right Telemetry Panel) -->
+      <main class="workspace view-panel active" id="view-floor-map">
+        <!-- Center Main Canvas (65%) -->
+        <section class="canvas-pane" aria-label="Interactive Warehouse Floor Plan">
+          <div class="pane-header">
+            <div class="pane-title-group">
+              <h1 class="pane-title">2D Warehouse Floor Plan — Zone A–D</h1>
+              <span class="scenario-chip" id="activeScenarioBadge">Peak Hour Congestion</span>
+            </div>
+
+            <div class="canvas-toolbar">
+              <div class="tool-segmented" role="group" aria-label="Grid Edit Mode">
+                <button class="seg-btn active" data-tool="inspect" type="button" title="Inspect cells and AMR state">Inspect</button>
+                <button class="seg-btn" data-tool="cone" type="button" title="Click floor cell to place/remove blocked aisle cone">+ Cone</button>
+                <button class="seg-btn" data-tool="congestion" type="button" title="Click floor cell to toggle congestion heat zone">+ Heat</button>
+                <button class="seg-btn" data-tool="start" type="button" title="Click floor cell to relocate AMR start">Start</button>
+                <button class="seg-btn" data-tool="goal" type="button" title="Click floor cell to relocate Packing/Goal station">Goal</button>
+              </div>
+              <button id="replayAnimBtn" class="btn-icon" type="button" title="Replay search wave &amp; AMR traversal">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M2.5 8a5.5 5.5 0 1 0 1.4-3.7" stroke-linecap="round" />
+                  <path d="M2.5 2.5v2.8h2.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="floor-stage" id="floorStage">
+            <div class="grid-coord-banner">
+              <span>GRID: <strong class="mono">24 × 15</strong> (360 cells · 1.5m/cell)</span>
+              <span id="hoverReadout" class="mono muted">Hover cell to inspect coordinates &amp; traversal cost</span>
+            </div>
+
+            <div class="svg-container" id="svgContainer">
+              <!-- SVG Floor Plan rendered dynamically by app.js -->
+            </div>
+
+            <!-- Floor Map Legend -->
+            <div class="map-legend">
+              <div class="legend-item"><span class="swatch swatch-rack"></span>Storage Rack</div>
+              <div class="legend-item"><span class="swatch swatch-charge"></span>Charging Dock</div>
+              <div class="legend-item"><span class="swatch swatch-pack"></span>Packing Station</div>
+              <div class="legend-item"><span class="swatch swatch-heat"></span>Congestion (×3/×5)</div>
+              <div class="legend-item"><span class="swatch swatch-cone"></span>Blocked Cone</div>
+              <div class="legend-item"><span class="swatch swatch-explored"></span>Explored</div>
+              <div class="legend-item"><span class="swatch swatch-frontier"></span>Frontier</div>
+              <div class="legend-item"><span class="swatch swatch-path"></span>Calculated Path</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Telemetry Panel (35%) -->
+        <aside class="telemetry-pane" aria-label="Telemetry and Algorithm Diagnostics">
+          <!-- 4 KPI Cards -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Path Cost</div>
+              <div class="kpi-value mono" id="kpiPathCost">—</div>
+              <div class="kpi-sub" id="kpiPathCostSub">Weighted g(goal)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Nodes Expanded</div>
+              <div class="kpi-value mono" id="kpiNodesExpanded">—</div>
+              <div class="kpi-sub" id="kpiNodesSub">Closed set count</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Max Frontier Size</div>
+              <div class="kpi-value mono" id="kpiMaxFrontier">—</div>
+              <div class="kpi-sub">Peak open queue</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Execution Time ms</div>
+              <div class="kpi-value mono" id="kpiExecTime">—</div>
+              <div class="kpi-sub" id="kpiExecSub">Planner latency</div>
+            </div>
+          </div>
+
+          <!-- Formal State Space Inspector Card -->
+          <section class="panel-card state-inspector" aria-label="Formal State Space Inspector">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">State Space Inspector</h2>
+                <div class="card-subtitle">Formal MDP / Search State Tuple</div>
+              </div>
+              <span class="tuple-pill mono" id="stateModeBadge">AMR LIVE</span>
+            </div>
+
+            <div class="formal-tuple-box mono" id="formalTupleDisplay">
+              s = (x: 2, y: 7, battery: 88%, carryingItem: "MED-CRATE", hasPickedUp: true)
+            </div>
+
+            <div class="state-fields">
+              <div class="state-field">
+                <span class="field-key mono">x</span>
+                <span class="field-val mono" id="stateX">2</span>
+              </div>
+              <div class="state-field">
+                <span class="field-key mono">y</span>
+                <span class="field-val mono" id="stateY">7</span>
+              </div>
+              <div class="state-field">
+                <span class="field-key mono">battery</span>
+                <span class="field-val mono battery-ok" id="stateBattery">88%</span>
+              </div>
+              <div class="state-field">
+                <span class="field-key mono">carryingItem</span>
+                <span class="field-val mono" id="stateCarrying">"MED-CRATE"</span>
+              </div>
+              <div class="state-field state-field-wide">
+                <span class="field-key mono">hasPickedUp</span>
+                <span class="field-val mono" id="statePickedUp">true</span>
+              </div>
+            </div>
+
+            <div class="state-meta-row">
+              <span>Step Cost <code class="mono">c(s,a,s')</code>: <strong class="mono" id="stateStepCost">1</strong></span>
+              <span>Heuristic <code class="mono">h(s)</code>: <strong class="mono" id="stateHeuristic">24</strong></span>
+              <span>Steps: <strong class="mono" id="statePathSteps">0</strong></span>
+            </div>
+          </section>
+
+          <!-- Compact Comparison Table -->
+          <section class="panel-card comparison-card" aria-label="Algorithm Comparison Table">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Algorithm Comparison</h2>
+                <div class="card-subtitle">Click a row to inspect its search footprint</div>
+              </div>
+              <span class="badge-optimal" id="optimalSummaryBadge">Optimal: —</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="compare-table" id="compareTable">
+                <thead>
+                  <tr>
+                    <th>Algorithm</th>
+                    <th class="num">Cost</th>
+                    <th class="num">Expanded</th>
+                    <th class="num">Frontier</th>
+                    <th class="num">Time (ms)</th>
+                  </tr>
+                </thead>
+                <tbody id="compareTableBody">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </aside>
+      </main>
+
+      <!-- View 2: Algorithm Benchmark -->
+      <section class="subpage view-panel" id="view-benchmark" aria-label="Algorithm Benchmark">
+        <div class="subpage-header">
+          <div>
+            <h2>Algorithm Benchmark — KHI-04 Scenario Matrix</h2>
+            <p class="muted">Live telemetry across BFS, DFS, Uniform Cost Search, and A* Search on the active warehouse topology.</p>
+          </div>
+          <button class="btn btn-primary" id="benchmarkRunAllBtn" type="button">Re-Run Benchmark</button>
+        </div>
+        <div class="benchmark-grid" id="benchmarkGrid"></div>
+      </section>
+
+      <!-- View 3: Fleet Scenarios -->
+      <section class="subpage view-panel" id="view-fleet" aria-label="Fleet Scenarios">
+        <div class="subpage-header">
+          <div>
+            <h2>Fleet Scenarios &amp; Active AMR Units</h2>
+            <p class="muted">Select an operational scenario preset or dispatch an AMR unit directly onto the Live Floor Map.</p>
+          </div>
+        </div>
+        <div class="fleet-cards-grid" id="fleetViewGrid"></div>
+      </section>
+
+      <!-- View 4: AI Problem Spec -->
+      <section class="subpage view-panel" id="view-spec" aria-label="AI Problem Spec">
+        <div class="subpage-header">
+          <div>
+            <h2>AI Problem Formulation Specification</h2>
+            <p class="muted">Formal state-space search definition for Fulfillment Center KHI-04 Autonomous Mobile Robots.</p>
+          </div>
+        </div>
+        <div class="spec-grid">
+          <div class="spec-card">
+            <h3>1. State Space &amp; Initial State (s₀)</h3>
+            <p>Each world state is modeled as a formal 5-element tuple capturing position, energy reserve, payload, and pickup state:</p>
+            <pre class="code-block">S = { (x, y, battery, carryingItem, hasPickedUp) }
+  x ∈ [0, 23], y ∈ [0, 14]
+  battery ∈ [0, 100]
+  carryingItem ∈ { null, "MED-CRATE", "COLD-BOX", "ELEC-TRAY", "FRAGILE-BIN" }
+  hasPickedUp ∈ { false, true }</pre>
+          </div>
+          <div class="spec-card">
+            <h3>2. Actions &amp; 3. Transition Model</h3>
+            <p>4-connected grid actions on passable corridors update coordinates, battery reserve, and cargo pickup status:</p>
+            <pre class="code-block">A(s) ⊆ { NORTH (0,-1), EAST (+1,0), SOUTH (0,+1), WEST (-1,0) }
+Result(s, a) = (x', y', battery', carryingItem', hasPickedUp')
+  hasPickedUp' = hasPickedUp ∨ (x'=pickup.x ∧ y'=pickup.y)
+  battery' = 100 if charge dock else max(0, battery - Δb)</pre>
+          </div>
+          <div class="spec-card">
+            <h3>4. Goal Test &amp; 5. Step Cost c(s, a, s')</h3>
+            <p>Goal requires reaching the target packing station after payload pickup; step cost weights congestion:</p>
+            <pre class="code-block">GoalTest(s) ⇔ (s.x = goal.x ∧ s.y = goal.y ∧ s.hasPickedUp = true)
+c(s, a, s') =
+  1   clear aisle / charging dock / packing station
+  3   moderate congestion zone
+  5   peak congestion bottleneck
+  ∞   storage rack or blocked aisle cone</pre>
+          </div>
+          <div class="spec-card">
+            <h3>Admissible Heuristic h(s) (A*)</h3>
+            <p>Since every valid step costs ≥ 1, single-leg or two-leg Manhattan distance is admissible and consistent:</p>
+            <pre class="code-block">h(s) = |x - goal.x| + |y - goal.y|             if hasPickedUp
+     = |x - p.x| + |y - p.y| + |p.x - g.x| + |p.y - g.y|  otherwise
+h(s) ≤ h*(s) ∀ s ∈ S  ⇒  A* guarantees optimal cost</pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="algorithms.js"></script>
+  <script src="scenarios.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
